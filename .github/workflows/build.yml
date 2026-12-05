@@ -55,7 +55,7 @@ jobs:
           key: platformio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
 
       - name: Install PlatformIO
-        run: pip install --require-hashes --only-binary :all: -r firmware/tools/requirements-ci.txt
+        run: "pip install --require-hashes --only-binary :all: -r firmware/tools/requirements-ci.txt"
 
       - name: Unit tests (lib/lightcore, on the runner)
         working-directory: firmware

@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cellarion lights — test page</title>
+<style>
+  :root { --bg:#14110f; --card:#1f1b18; --line:#3a332d; --text:#eee6dc; --dim:#a3978a; --accent:#c9a45c; --ok:#4caf50; --bad:#e0564b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 12px 16px 60px; }
+  h1 { font-size: 20px; margin: 10px 0 2px; }
+  h2 { font-size: 16px; margin: 0 0 10px; color: var(--accent); }
+  p.note { color: var(--dim); margin: 4px 0 10px; font-size: 13px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin: 12px 0; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin: 8px 0; }
+  label { color: var(--dim); font-size: 13px; }
+  input[type=number], input[type=text] { background:#12100e; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:7px 8px; width: 84px; font: inherit; }
+  input[type=text].wide { width: 220px; }
+  input[type=range] { flex: 1 1 220px; min-width: 160px; accent-color: var(--accent); }
+  button { background:#2c2620; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:8px 12px; font: inherit; cursor:pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color:#1a1408; border-color: var(--accent); font-weight: 600; }
+  button.sw { width: 34px; height: 34px; padding: 0; border-radius: 50%; }
+  .pill { display:inline-block; padding: 2px 10px; border-radius: 12px; font-size: 13px; font-weight: 600; }
+  .pill.ok { background: rgba(76,175,80,.18); color: var(--ok); } .pill.bad { background: rgba(224,86,75,.18); color: var(--bad); }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  td, th { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: var(--dim); font-weight: 500; font-size: 12px; }
+  td input[type=number] { width: 70px; padding: 5px 6px; }
+  .grid { display:grid; gap: 3px; margin: 10px 0; }
+  .cell { background:#12100e; border:1px solid var(--line); border-radius:4px; font-size: 11px; text-align:center; padding: 5px 0; cursor:pointer; color: var(--dim); }
+  .cell.on { background: var(--accent); color:#1a1408; font-weight: 700; }
+  .cell.has { color: var(--text); border-color: #7a6a4a; }
+  .cell .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-left:3px; vertical-align: middle; }
+  .kv { display:grid; grid-template-columns: max-content 1fr; gap: 2px 14px; font-size: 14px; }
+  .kv span:nth-child(odd) { color: var(--dim); }
+  code { background:#12100e; padding: 1px 5px; border-radius: 4px; font-size: 13px; word-break: break-all; }
+  canvas { width: 100%; background:#0b0a09; border-radius: 6px; display:block; }
+  #log { font: 12px/1.5 ui-monospace, monospace; color: var(--dim); max-height: 220px; overflow:auto; white-space: pre-wrap; }
+  #msg { position: fixed; left: 50%; transform: translateX(-50%); bottom: 14px; background:#000c; border:1px solid var(--line); padding: 8px 14px; border-radius: 8px; display:none; max-width: 92vw; }
+  #msg.bad { border-color: var(--bad); color: #ffb4ad; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Cellarion lights — test page</h1>
+  <p class="note">A stand-in for Cellarion, for testing a light controller on a real rack. Nothing here is saved in Cellarion.</p>
+
+  <section>
+    <h2>Controller <span id="conn" class="pill bad">not connected</span></h2>
+    <div id="setup" class="note"></div>
+    <div class="kv" id="status"></div>
+  </section>
+
+  <section>
+    <h2>One LED</h2>
+    <p class="note">Move one lit LED along the strip. Use it to find the LED behind a bottle.</p>
+    <div class="row">
+      <button id="ledMinus">−1</button>
+      <input type="range" id="led" min="0" max="299" value="0">
+      <button id="ledPlus">+1</button>
+      <input type="number" id="ledNum" min="0" value="0">
+    </div>
+    <div class="row">
+      <label>Colour</label>
+      <button class="sw" data-color="FF0000" style="background:#f00" title="red"></button>
+      <button class="sw" data-color="00FF00" style="background:#0f0" title="green"></button>
+      <button class="sw" data-color="0000FF" style="background:#00f" title="blue"></button>
+      <button class="sw" data-color="FFFFFF" style="background:#fff" title="white"></button>
+      <label>LEDs</label><input type="number" id="ledCount" min="1" max="20" value="1">
+      <button id="off">All off</button>
+    </div>
+    <p class="note">Red, green and blue should look red, green and blue. If not, change the colour order on the device's Setup page.</p>
+  </section>
+
+  <section>
+    <h2>Rack and mapping</h2>
+    <div id="rackName" class="note"></div>
+    <div class="row">
+      <label>Rows</label><input type="number" id="rows" min="1" max="20">
+      <label>Places in a row</label><input type="number" id="cols" min="1" max="20">
+      <button id="saveRack">Set rack</button>
+    </div>
+    <p class="note">1. Use the slider above to find the LED behind the <b>first</b> and the <b>last</b> bottle of row 1, row 2 and the last row, and press the buttons. 2. Guess the other rows. 3. Walk through the places and nudge the ones that are off. 4. Save.</p>
+    <table>
+      <thead><tr><th>Row</th><th>First place: LED</th><th>Last place: LED</th><th>From the slider</th><th></th></tr></thead>
+      <tbody id="rowsTable"></tbody>
+    </table>
+    <div class="row">
+      <button id="guess">Guess the other rows</button>
+      <label>Share of LEDs lit</label><input type="number" id="fill" min="0.1" max="1" step="0.05" value="0.6">
+      <button id="saveMap" class="primary">Save map</button>
+      <button id="clearMap">Clear</button>
+    </div>
+    <div id="mapInfo" class="note"></div>
+    <h2 style="margin-top:14px">Walk-through</h2>
+    <p class="note">Tap a place, or step through them. The place lights up by the draft above, saved or not.</p>
+    <div class="row">
+      <button id="prevPlace">◀ Previous</button>
+      <label>Place</label><input type="number" id="place" min="1" value="1">
+      <button id="nextPlace">Next ▶</button>
+      <button id="nudgeMinus">Nudge −1</button>
+      <button id="nudgePlus">Nudge +1</button>
+      <span id="placeInfo" class="note"></span>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section>
+    <h2>Scenes</h2>
+    <p class="note" id="sceneNote">Needs a saved map. The rack view uses a made-up cellar.</p>
+    <div class="row" id="bottleButtons"></div>
+    <div class="row">
+      <label>Find places</label><input type="text" id="findPlaces" class="wide" placeholder="2, 15, 27">
+      <label>Seconds</label><input type="number" id="findTtl" value="180" min="1">
+      <button id="find" class="primary">Find</button>
+    </div>
+    <div class="row">
+      <button data-lens="maturity">Rack view: drink window</button>
+      <button data-lens="type">Rack view: wine type</button>
+      <label>Level</label><input type="number" id="lensLevel" value="25" min="1" max="100">
+      <label>Only every</label><input type="number" id="lensEvery" value="1" min="1" max="10">
+      <button id="off2">All off</button>
+    </div>
+    <div id="sceneInfo" class="note"></div>
+  </section>
+
+  <section>
+    <h2>Power test</h2>
+    <p class="note">Lights many LEDs at once. The device dims the frame to its power budget, so this is safe at any level; the numbers show how much it dimmed. Compare with the USB power meter.</p>
+    <div class="row">
+      <label>Level</label><input type="range" id="powLevel" min="1" max="100" value="10"><span id="powLevelText">10</span>
+    </div>
+    <div class="row">
+      <button data-pattern="all" data-color="FFFFFF">All white</button>
+      <button data-pattern="all" data-color="FF0000">All red</button>
+      <button data-pattern="all" data-color="00FF00">All green</button>
+      <button data-pattern="all" data-color="0000FF">All blue</button>
+      <label>First</label><input type="number" id="powN" value="30" min="1">
+      <button data-pattern="first" data-color="FFFFFF">LEDs white</button>
+    </div>
+    <div class="kv" id="power"></div>
+  </section>
+
+  <section>
+    <h2>Effects</h2>
+    <p class="note">How "find" pulses and how a bottle behind another blinks. Sent with every frame while set (a test-only field).
+      Only a firmware built with <code>-DLIGHTS_DEV_TUNE</code> uses it, and never faster than twice a second (500 ms) or a pulse deeper than to 20 %.</p>
+    <div class="row">
+      <label>Pulse, ms</label><input type="number" id="pulseMs" value="1600" min="500" max="10000">
+      <label>Pulse low, %</label><input type="number" id="pulseMin" value="35" min="20" max="100">
+      <label>Blink, ms</label><input type="number" id="blinkMs" value="800" min="500" max="10000">
+      <button id="saveTune">Use</button>
+      <button id="testPulse">Try pulse</button>
+      <button id="testBlink">Try blink</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>The strip now</h2>
+    <canvas id="strip" height="60"></canvas>
+    <div id="frameInfo" class="note"></div>
+  </section>
+
+  <section>
+    <h2>Log</h2>
+    <div id="log"></div>
+  </section>
+</main>
+<div id="msg"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let S = null;                 // the server's state
+let color = 'FFFFFF';
+let draft = JSON.parse(localStorage.getItem('lightsDraft') || 'null') || { rows: {}, nudges: {} };
+const keep = () => localStorage.setItem('lightsDraft', JSON.stringify(draft));
+
+// Requests go out one after the other, in the order they were asked for.
+// Otherwise a slow "light LED 195" can land after a later "light place 11"
+// and undo it, which on a phone over Wi-Fi is not rare.
+let queue = Promise.resolve();
+function api(method, route, body) {
+  const run = async () => {
+    const res = await fetch(route, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined }).catch(() => null);
+    if (!res) { say('The server did not answer', true); return null; }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || (data.problems && data.problems.length)) { say((data.problems || [data.error || res.status]).join(' · '), true); return null; }
+    return data;
+  };
+  queue = queue.then(run, run);
+  return queue;
+}
+let msgTimer;
+function say(text, bad = false) {
+  const m = $('msg'); m.textContent = text; m.className = bad ? 'bad' : ''; m.style.display = 'block';
+  clearTimeout(msgTimer); msgTimer = setTimeout(() => { m.style.display = 'none'; }, bad ? 6000 : 2500);
+}
+
+// ── One LED ──────────────────────────────────────────────────────────
+let probeTimer;
+function probe() {
+  clearTimeout(probeTimer);
+  probeTimer = setTimeout(() => api('POST', '/dev/probe', { led: Number($('led').value), count: Number($('ledCount').value) || 1, color }), 60);
+}
+function setLed(v) {
+  const max = Number($('led').max);
+  v = Math.max(0, Math.min(max, v));
+  $('led').value = v; $('ledNum').value = v; probe();
+}
+$('led').oninput = () => setLed(Number($('led').value));
+$('ledNum').onchange = () => setLed(Number($('ledNum').value));
+$('ledMinus').onclick = () => setLed(Number($('led').value) - 1);
+$('ledPlus').onclick = () => setLed(Number($('led').value) + 1);
+$('ledCount').onchange = probe;
+document.querySelectorAll('button.sw').forEach((b) => { b.onclick = () => { color = b.dataset.color; probe(); }; });
+$('off').onclick = $('off2').onclick = () => api('POST', '/dev/off');
+
+// ── Rack and mapping ─────────────────────────────────────────────────
+const rowCount = () => (S ? S.rack.rows : 0);
+const colCount = () => (S ? S.rack.cols : 0);
+function draftRows() {
+  const rows = [];
+  for (let r = 1; r <= rowCount(); r++) {
+    const d = draft.rows[r];
+    if (d && Number.isInteger(d.ledFirst) && Number.isInteger(d.ledLast)) rows.push({ row: r, ledFirst: d.ledFirst, ledLast: d.ledLast });
+  }
+  return rows;
+}
+const draftBody = () => ({ rows: draftRows(), fill: Number($('fill').value) || 0.6, nudges: Object.entries(draft.nudges).filter(([, by]) => by).map(([place, by]) => ({ place: Number(place), by })) });
+
+function drawRows() {
+  const body = $('rowsTable'); body.innerHTML = '';
+  for (let r = 1; r <= rowCount(); r++) {
+    const d = draft.rows[r] || {};
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${r}${d.marked ? ' ●' : ''}</td>
+      <td><input type="number" min="0" data-row="${r}" data-k="ledFirst" value="${d.ledFirst ?? ''}"></td>
+      <td><input type="number" min="0" data-row="${r}" data-k="ledLast" value="${d.ledLast ?? ''}"></td>
+      <td><button data-row="${r}" data-set="ledFirst">First</button> <button data-row="${r}" data-set="ledLast">Last</button></td>
+      <td>${Number.isInteger(d.ledFirst) && Number.isInteger(d.ledLast) ? (d.ledLast >= d.ledFirst ? '→' : '←') : ''}</td>`;
+    body.appendChild(tr);
+  }
+  body.querySelectorAll('input').forEach((i) => { i.onchange = () => markRow(Number(i.dataset.row), i.dataset.k, i.value === '' ? null : Number(i.value)); });
+  body.querySelectorAll('button').forEach((b) => { b.onclick = () => markRow(Number(b.dataset.row), b.dataset.set, Number($('led').value)); });
+}
+function markRow(row, key, value) {
+  draft.rows[row] = { ...(draft.rows[row] || {}), [key]: value, marked: true };
+  keep(); drawRows();
+}
+function drawGrid() {
+  const g = $('grid'); g.innerHTML = '';
+  g.style.gridTemplateColumns = `repeat(${colCount()}, 1fr)`;
+  const current = Number($('place').value);
+  for (let p = 1; p <= rowCount() * colCount(); p++) {
+    const c = document.createElement('div');
+    const b = S.bottles[p];
+    c.className = `cell${p === current ? ' on' : ''}${b ? ' has' : ''}`; c.textContent = p + (draft.nudges[p] ? '*' : '');
+    if (b) {
+      c.title = wineLabel(b);
+      const dot = document.createElement('span');
+      dot.className = 'dot'; dot.style.background = `#${S.palette[b.type] || S.palette.none}`;
+      c.appendChild(dot);
+    }
+    c.onclick = () => showPlace(p);
+    g.appendChild(c);
+  }
+}
+async function showPlace(p) {
+  const max = rowCount() * colCount();
+  p = Math.max(1, Math.min(max, p));
+  $('place').value = p; drawGrid();
+  const out = await api('POST', '/dev/draft-place', { draft: draftBody(), place: p });
+  const what = S.bottles[p] ? wineLabel(S.bottles[p]) : 'empty in Cellarion';
+  $('placeInfo').textContent = out && out.leds ? `${what} · LEDs ${out.leds.first}–${out.leds.first + out.leds.count - 1}${draft.nudges[p] ? ` (nudged ${draft.nudges[p] > 0 ? '+' : ''}${draft.nudges[p]})` : ''}` : what;
+}
+const wineLabel = (b) => `${b.name} ${b.vintage || ''}`.trim();
+// One button for each wine in the rack: finds all its bottles.
+function drawBottles() {
+  const box = $('bottleButtons'); box.innerHTML = '';
+  const wines = new Map();
+  for (const [place, b] of Object.entries(S.bottles)) {
+    const key = wineLabel(b);
+    if (!wines.has(key)) wines.set(key, []);
+    wines.get(key).push(Number(place));
+  }
+  for (const [label, places] of wines) {
+    const btn = document.createElement('button');
+    btn.textContent = `${label}${places.length > 1 ? ` (${places.length})` : ''}`;
+    btn.onclick = async () => {
+      const out = await api('POST', '/dev/locate', { places, ttl: Number($('findTtl').value) });
+      if (out) $('sceneInfo').textContent = `${label}: place ${places.join(', ')} · ${out.render.lit} lit${out.render.missing.length ? `; not in the map: ${out.render.missing.join(', ')}` : ''}`;
+    };
+    box.appendChild(btn);
+  }
+  $('sceneNote').textContent = wines.size
+    ? `Needs a saved map. The bottles are the ones Cellarion has in ${S.rack.name || 'this rack'}.`
+    : 'Needs a saved map. The rack view uses a made-up cellar.';
+}
+function nudge(by) {
+  const p = Number($('place').value);
+  draft.nudges[p] = (draft.nudges[p] || 0) + by;
+  if (!draft.nudges[p]) delete draft.nudges[p];
+  keep(); showPlace(p);
+}
+$('prevPlace').onclick = () => showPlace(Number($('place').value) - 1);
+$('nextPlace').onclick = () => showPlace(Number($('place').value) + 1);
+$('place').onchange = () => showPlace(Number($('place').value));
+$('nudgeMinus').onclick = () => nudge(-1);
+$('nudgePlus').onclick = () => nudge(1);
+$('saveRack').onclick = async () => {
+  const out = await api('POST', '/dev/rack', { rows: Number($('rows').value), cols: Number($('cols').value) });
+  if (out) { draft = { rows: {}, nudges: {} }; keep(); await refresh(true); say('Rack set'); }
+};
+$('guess').onclick = async () => {
+  const marked = Object.entries(draft.rows).filter(([, d]) => d.marked && Number.isInteger(d.ledFirst) && Number.isInteger(d.ledLast))
+    .map(([row, d]) => ({ row: Number(row), ledFirst: d.ledFirst, ledLast: d.ledLast }));
+  const out = await api('POST', '/dev/suggest', { marked });
+  if (!out) return;
+  for (const r of out.rows) if (!r.marked) draft.rows[r.row] = { ledFirst: r.ledFirst, ledLast: r.ledLast, marked: false };
+  keep(); drawRows();
+  say(`${out.alternates ? 'A snake: the direction turns at each row.' : 'Every row runs the same way.'} ${out.warnings.join(' ')}`, out.warnings.length > 0);
+};
+$('saveMap').onclick = async () => { const out = await api('PUT', '/dev/map', draftBody()); if (out) { await refresh(); say('Map saved'); } };
+$('clearMap').onclick = async () => { await api('DELETE', '/dev/map'); draft = { rows: {}, nudges: {} }; keep(); await refresh(true); };
+
+// ── Scenes, power, effects ───────────────────────────────────────────
+$('find').onclick = async () => {
+  const places = $('findPlaces').value.split(/[\s,]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  const out = await api('POST', '/dev/locate', { places, ttl: Number($('findTtl').value) });
+  if (out) $('sceneInfo').textContent = `${out.render.lit} place(s) lit${out.render.missing.length ? `; not in the map: ${out.render.missing.join(', ')}` : ''}`;
+};
+document.querySelectorAll('button[data-lens]').forEach((b) => { b.onclick = async () => {
+  const every = Number($('lensEvery').value) || 1;
+  const only = every > 1 ? Array.from({ length: rowCount() * colCount() }, (_, i) => i + 1).filter((p) => p % every === 0) : undefined;
+  const out = await api('POST', '/dev/lens', { kind: b.dataset.lens, level: Number($('lensLevel').value), only });
+  if (out) $('sceneInfo').textContent = `${out.render.lit} place(s) lit in ${out.frame.layers.length} colour(s)`;
+}; });
+$('powLevel').oninput = () => { $('powLevelText').textContent = $('powLevel').value; };
+document.querySelectorAll('button[data-pattern]').forEach((b) => { b.onclick = () => api('POST', '/dev/pattern', {
+  kind: b.dataset.pattern, color: b.dataset.color, level: Number($('powLevel').value), n: Number($('powN').value),
+}); });
+$('saveTune').onclick = () => api('POST', '/dev/tune', { pulseMs: Number($('pulseMs').value), pulseMin: Number($('pulseMin').value), blinkMs: Number($('blinkMs').value) });
+const tryEffect = (effect) => api('POST', '/dev/frame', { ttl: 30, layers: [{ color: '00FF40', effect, level: 100, leds: [[0, Number($('led').value), 3]] }] });
+$('testPulse').onclick = () => tryEffect('pulse');
+$('testBlink').onclick = () => tryEffect('blink');
+
+// ── The state, once a second ─────────────────────────────────────────
+function drawStrip() {
+  const n = S.ledCounts[0]; const per = 60; const lines = Math.ceil(n / per);
+  const c = $('strip'); const w = c.clientWidth || 800; const d = w / per;
+  c.width = w; c.height = Math.ceil(lines * d);
+  const x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height);
+  const px = new Array(n).fill(null);
+  for (const layer of S.frame.layers) for (const [o, first, count] of layer.leds) {
+    if (o !== 0) continue;
+    for (let i = first; i < first + count && i < n; i++) px[i] = layer;
+  }
+  for (let i = 0; i < n; i++) {
+    const p = px[i];
+    x.globalAlpha = p ? 0.35 + 0.65 * (p.level || 100) / 100 : 1;
+    x.fillStyle = p ? `#${p.color}` : '#26221e';
+    x.beginPath(); x.arc((i % per) * d + d / 2, Math.floor(i / per) * d + d / 2, d * 0.36, 0, 7); x.fill();
+  }
+  x.globalAlpha = 1;
+}
+async function refresh(redraw = false) {
+  const res = await fetch('/dev/state').catch(() => null);
+  if (!res || !res.ok) return;
+  const first = !S;
+  S = await res.json();
+  // Marks made for another rack are of no use here: start a fresh draft when
+  // the rack is not the one the draft was made for.
+  const shape = `${S.rack.id || 'made-up'}:${S.rack.rows}x${S.rack.cols}:${Object.keys(S.bottles).length}`;
+  if (draft.shape !== shape) {
+    const sameSize = draft.shape && draft.shape.split(':')[1] === shape.split(':')[1] && draft.shape.split(':')[0] === shape.split(':')[0];
+    draft = sameSize ? { ...draft, shape } : { rows: {}, nudges: {}, shape };
+    keep(); redraw = true;
+  }
+  $('conn').textContent = S.connected ? `connected for ${S.connectedForS}s` : 'not connected';
+  $('conn').className = `pill ${S.connected ? 'ok' : 'bad'}`;
+  $('setup').innerHTML = S.connected ? '' : `On the device's Setup page enter the server address ${S.urls.map((u) => `<code>${u}</code>`).join(' or ')}${S.token ? ` and the token <code>${S.token}</code>` : ' and the token the server printed when it started'}.`;
+  const st = S.status || {};
+  const kv = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join('');
+  $('status').innerHTML = S.status ? kv({
+    Firmware: st.firmware, LEDs: `${S.ledCounts.join(' + ')} (pin ${st.pin ?? '?'}, order ${st.order ?? '?'})`,
+    'Power budget': `${st.budgetMa} mA, top level ${st.maxLevel ?? 100}`,
+    'Wi-Fi signal': `${st.rssi} dBm`, 'Free memory': st.heap ? `${Math.round(st.heap / 1024)} kB (lowest ${Math.round(st.minHeap / 1024)} kB)` : undefined,
+    'Frames shown': st.frames, 'Reconnects (device)': st.reconnects, 'Connections seen here': `${S.connects} (${S.disconnects} ended)`,
+    'Settings page': st.ip ? `<a style="color:var(--accent)" href="http://${st.ip}/" target="_blank">http://${st.ip}/</a>` : undefined,
+    'Last report': `${S.statusAgeS}s ago`,
+  }) : '<span>Status</span><span>no report yet</span>';
+  $('power').innerHTML = kv({
+    'This frame by the sums': `${Math.round(S.estimate.total)} mA (dark LEDs ${Math.round(S.estimate.idle)} + light ${Math.round(S.estimate.lit)}), ${S.estimate.leds} LEDs lit`,
+    'The device says': S.status ? `${st.estMa} mA${st.scale < 1 ? `, dimmed to ${Math.round(st.scale * 100)} % to fit ${st.budgetMa} mA` : ', not dimmed'} (${S.statusAgeS}s ago)` : undefined,
+  });
+  $('frameInfo').textContent = `Frame ${S.frame.rev}: ${S.frame.layers.length} layer(s), ${S.frame.ttl}s left`;
+  $('mapInfo').textContent = S.map ? `Saved map: ${S.map.runs.length} row(s), ${Math.round(S.map.fill * 100)} % of a place's LEDs lit, ${S.map.nudges.length} nudge(s).` : 'No map saved yet.';
+  $('log').textContent = S.log.map((l) => `${l.at.slice(11, 19)}  ${l.text}`).reverse().join('\n');
+  $('led').max = S.ledCounts[0] - 1; $('ledNum').max = S.ledCounts[0] - 1;
+  drawStrip();
+  if (first || redraw) {
+    $('rows').value = S.rack.rows; $('cols').value = S.rack.cols;
+    if (S.tune) { $('pulseMs').value = S.tune.pulseMs; $('pulseMin').value = S.tune.pulseMin; $('blinkMs').value = S.tune.blinkMs; }
+    if (S.map && Object.keys(draft.rows).length === 0) { // start from what is saved
+      S.map.runs.forEach((run, i) => { draft.rows[i + 1] = { ledFirst: run.ledFirst, ledLast: run.ledLast, marked: true }; });
+      for (const n of S.map.nudges) draft.nudges[n.place] = n.by;
+      $('fill').value = S.map.fill;
+    }
+    $('place').max = S.rack.rows * S.rack.cols;
+    $('rackName').textContent = S.rack.name
+      ? `${S.rack.name}${S.rack.cellar ? ` in ${S.rack.cellar}` : ''}, as Cellarion has it: ${S.rack.rows} rows × ${S.rack.cols} places, ${Object.keys(S.bottles).length} bottles. Place 1 is top left; the numbers run left to right, row by row.`
+      : 'A made-up rack. Place 1 is top left; the numbers run left to right, row by row.';
+    drawRows(); drawGrid(); drawBottles();
+  }
+}
+refresh(true);
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>

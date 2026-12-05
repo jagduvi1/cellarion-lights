@@ -1,0 +1,45 @@
+WebServer, from the Arduino core for the ESP32 (arduino-esp32), as shipped in
+PlatformIO's framework-arduinoespressif32 3.20017.241212 (Arduino-ESP32
+2.0.17): libraries/WebServer. Copyright (c) 2014-2015 Ivan Grokhotkov,
+Hristo Gochkov and the arduino-esp32 contributors. GNU Lesser General Public
+License 2.1 or later (LICENSE in this folder); the rest of this repository is
+under the GNU AGPL 3.0 or later.
+
+Cellarion lights keeps its own copy because the device's page is served by
+this server from the firmware's loop: one client at a time, and a loop that
+does not come round within a minute restarts the device (its watchdog). The
+copy in the core waits on a slow or endless request for as long as the
+client keeps it going, and grows its buffers with what the client sends.
+
+Changed in this copy (2026-12-02), and why:
+
+- src/WebServer.h: the limits below (HTTP_MAX_*), the members that carry them,
+  and a client that does not take a write whole is dropped (a client that
+  stops reading made every further write wait about ten seconds).
+- src/Parsing.cpp:
+  - every line of a request (the request line, a header, a line of a form
+    part) is read with a length limit (HTTP_MAX_LINE) instead of
+    readStringUntil(), which had none;
+  - the request line and headers must arrive within HTTP_MAX_HEAD_MS, the
+    body within HTTP_MAX_BODY_MS of the end of the headers;
+  - an urlencoded or plain body is at most HTTP_MAX_FORM_BYTES and is read in
+    one allocation; the text fields of a multipart form are at most that much
+    together; a negative Content-Length is refused;
+  - a query or form has at most HTTP_MAX_ARGS arguments (each one was an
+    allocation, so a body of "&&&&…" could exhaust the memory);
+  - a multipart boundary is 1 to 70 characters (RFC 2046) and its copy for
+    the file reader has a fixed size (it was an array on the stack as long
+    as the boundary the client sent);
+  - a file part: a handler may refuse it by setting UPLOAD_FILE_ABORTED at
+    UPLOAD_FILE_START; a refused file, or one no handler takes, is read past
+    by the body's deadline and not handed on; a file a handler takes may take
+    as long as it keeps moving, with at most HTTP_UPLOAD_STALL_MS between two
+    bytes (it had no limit at all);
+  - after a client is gone or too slow the request ends, instead of reading
+    empty lines for ever;
+  - error log lines no longer contain request text: the serial port also
+    carries the Improv packets of the browser installer.
+- library.properties: the version says this is the changed copy.
+
+Nothing else is changed. To compare: diff this folder with
+libraries/WebServer of the core named above.

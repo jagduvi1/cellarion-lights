@@ -1,0 +1,113 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Everything comes from this site: ESP Web Tools is served from it (tools/make_images.py). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Install Cellarion lights</title>
+<meta name="description" content="Install the Cellarion lights firmware on an ESP32 from the browser.">
+<meta name="referrer" content="no-referrer">
+<style>
+  :root { --bg: #faf8f6; --fg: #222; --mut: #666; --line: #ddd; --card: #fff; --acc: #7a1f3d; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141212; --fg: #eee; --mut: #aaa; --line: #3a3434; --card: #1e1b1b; --acc: #e58aa6; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 44rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  h1 { font-size: 1.7rem; margin: 0 0 .3rem; }
+  h2 { font-size: 1.2rem; margin: 1.8rem 0 .5rem; }
+  .lead { color: var(--mut); margin-top: 0; }
+  section, .install { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1rem 0; }
+  ol { padding-left: 1.3rem; } li { margin: .4rem 0; }
+  code { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 .25rem; font-size: .92em; }
+  a { color: var(--acc); }
+  .note { color: var(--mut); font-size: .93rem; }
+  esp-web-install-button button, .fallback { font: inherit; font-weight: 600; padding: .7rem 1.2rem; border-radius: 6px;
+    border: 1px solid var(--acc); background: var(--acc); color: #fff; cursor: pointer; }
+</style>
+<!-- ESP Web Tools (Apache-2.0, esp-web-tools/LICENSE), one version checked against npm's hash when the
+     site is built; it talks to the board over Web Serial. -->
+<script type="module" src="esp-web-tools/install-button.js"></script>
+</head>
+<body>
+<main>
+<h1>Cellarion lights</h1>
+<p class="lead">Firmware for an ESP32 that lights the bottles in your wine rack from
+<a href="https://github.com/jagduvi1/Cellarion">Cellarion</a>. Install it from this page, set up its Wi-Fi, and
+connect it to Cellarion.</p>
+
+<div class="install">
+  <p><strong>Install or update</strong> on a classic ESP32 board (ESP32-WROOM-32 or -WROVER: DevKit, D1 Mini ESP32
+  and the like).</p>
+  <esp-web-install-button manifest="manifest.json">
+    <button slot="activate">Connect the board and install</button>
+    <span slot="unsupported">This browser cannot talk to a board. Use Chrome or Edge on a computer.</span>
+    <span slot="not-allowed">Installing needs this page to be opened over https.</span>
+  </esp-web-install-button>
+  <p class="note">Nothing is sent anywhere but to the board: the page fetches the firmware from this site and writes
+  it over the USB cable. No tracking, no cookies.</p>
+</div>
+
+<h2>Before you start</h2>
+<ol>
+  <li>Use <strong>Chrome or Edge on a computer</strong>. Other browsers cannot reach a USB port.</li>
+  <li>Unplug the LED strip's own power, if it has one, before you connect the board to the computer.</li>
+  <li>Connect the board with a USB cable that carries data (some cables only charge).</li>
+  <li>If no port shows up on Windows, install the driver for the board's USB chip: most boards use a
+  <a href="https://www.silabs.com/developer-tools/usb-to-uart-bridge-vcp-drivers">CP210x</a>
+  or a CH340 chip (the name is printed on the small chip next to the USB socket).</li>
+</ol>
+
+<h2>Install</h2>
+<ol>
+  <li>Press the button above and choose the board's port.</li>
+  <li>A <strong>new board</strong>, or one with other firmware: say yes to erasing it. A board that already runs
+  Cellarion lights is offered an <strong>update</strong>, which keeps its Wi-Fi, page password, server, token and
+  strips.</li>
+  <li>When it is written, choose <strong>Connect to Wi-Fi</strong> and give your home Wi-Fi. Then
+  <strong>Visit device</strong> opens the device's own page on your network.</li>
+</ol>
+<p class="note">No computer at hand later? When it cannot reach your Wi-Fi the device opens a network of its
+own called <code>cellarion-lights</code>. Join it with a phone, and its page opens (if not, open any
+<code>http://</code> address in the browser, such as <code>http://cellarion.lights/</code>; on that network
+every name leads to the device).</p>
+
+<h2>Connect it to Cellarion</h2>
+<ol>
+  <li>On the device's page, choose a password for the page. First the page asks you to press the
+  <strong>BOOT</strong> button on the board once (within 15 minutes of the device starting): only someone with
+  the board in hand can choose the first password. Every later visit asks for the password.</li>
+  <li>In Cellarion: <strong>Settings &rarr; Light controllers &rarr; Add controller</strong>. Cellarion shows the
+  controller's token once; copy it.</li>
+  <li>On the device's page, under <strong>Cellarion</strong>: the server address (<code>https://cellarion.app</code>,
+  or your own Cellarion) and the token. Save.</li>
+  <li>Under <strong>LED strips</strong>: the GPIO of the strip's data wire (16 by default), the number
+  of LEDs and the colour order. Do not know them? The tests on the same page find them by trying.</li>
+  <li>Under <strong>Power</strong>: how the strips get their power. The device keeps what they draw inside it.</li>
+</ol>
+
+<h2>What the first LED says while it sets up</h2>
+<section>
+  <p>Only until it first reaches Cellarion; after that the strip shows Cellarion's lights and nothing else.</p>
+  <ul>
+    <li>amber, steady: joining the Wi-Fi</li>
+    <li>amber, slow blink: no Wi-Fi; its set-up network <code>cellarion-lights</code> is open</li>
+    <li>violet, steady: on the Wi-Fi, but no server or token saved yet</li>
+    <li>blue, steady: connecting to the server</li>
+    <li>blue, slow blink: the server was not reached; it keeps trying</li>
+    <li>red, fast blink (twice a second): the server refused the token; paste a new one</li>
+  </ul>
+</section>
+
+<h2>Other ways</h2>
+<p>The files of each version are on the
+<a href="https://github.com/jagduvi1/cellarion-lights/releases">releases page</a>:
+<code>&hellip;-app.bin</code> for the update form on the device's own page, and <code>&hellip;-full.bin</code> for
+<code>esptool.py write_flash 0x0</code> (a full image erases the device's settings). Or build it yourself with
+PlatformIO: see the <a href="https://github.com/jagduvi1/cellarion-lights">source</a>, under the GNU AGPL 3.0.</p>
+</main>
+</body>
+</html>

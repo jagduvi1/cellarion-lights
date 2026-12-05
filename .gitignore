@@ -1,0 +1,8 @@
+.tools/
+.pio/
+server/data/
+node_modules/
+*.bin
+backup/
+dist/
+!firmware/data/cert/x509_crt_bundle.bin

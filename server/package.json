@@ -1,0 +1,11 @@
+{
+  "name": "cellarion-lights-standin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stand-in server for testing Cellarion light controllers. Throw-away: speaks the device protocol of the design note so the hardware can be tested before Cellarion has it.",
+  "scripts": {
+    "start": "node server.js",
+    "sim": "node sim-device.js",
+    "test": "node --test"
+  }
+}

@@ -197,7 +197,9 @@ connection problem. To a server on the internet it reports when the stream opens
 a change of its settings, and every 6 hours; to a server on the home network also every minute. Its address on the
 home network and its pins go only to a server on the home network. Reconnecting waits 1 second, doubling up to 60,
 with some randomness, and never more than 25 tries in 15 minutes, so a flaky Wi-Fi does not use up the server's
-limits.
+limits. A refused token (`401`, `403`, or the server's own `404`: no controller has this token) waits 30 minutes
+before the next try; a `404` from a proxy in front of the server, which it answers while the server restarts, is
+retried like no answer.
 
 Apart from the server, the device asks `pool.ntp.org` for the time once it is on the Wi-Fi (and every few hours
 after), to check the dates of the server's certificate. Nothing else goes out to the internet (on the home network

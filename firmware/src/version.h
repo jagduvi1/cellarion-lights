@@ -5,7 +5,7 @@
 #pragma once
 
 #define FIRMWARE_NAME "Cellarion lights"
-#define FIRMWARE_VERSION "1.0.0"
+#define FIRMWARE_VERSION "1.0.1"
 // What the device calls itself in its status report.
 #define FIRMWARE_ID "cellarion-lights " FIRMWARE_VERSION
 

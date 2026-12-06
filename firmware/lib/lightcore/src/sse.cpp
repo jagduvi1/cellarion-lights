@@ -15,6 +15,7 @@ void HttpHead::reset() {
   status_ = 0;
   chunked_ = false;
   retryAfterS_ = 0;
+  json_ = false;
 }
 
 static bool startsWithNoCase(const std::string &s, const char *prefix) {
@@ -39,6 +40,21 @@ void HttpHead::line() {
   } else if (startsWithNoCase(line_, "retry-after:")) {
     const long s = atol(line_.c_str() + 12);
     if (s > 0 && s <= 3600) retryAfterS_ = (uint32_t)s;
+  } else if (startsWithNoCase(line_, "content-type:")) {
+    size_t at = 13;
+    while (at < line_.size() && line_[at] == ' ') at++;
+    json_ = startsWithNoCase(line_.substr(at), "application/json");
+  }
+}
+
+StreamAnswer streamAnswer(const HttpHead &head) {
+  switch (head.status()) {
+    case 200: return ANSWER_OPEN;
+    case 401:
+    case 403: return ANSWER_REFUSED;
+    case 404: return head.json() ? ANSWER_REFUSED : ANSWER_RETRY;
+    case 429: return ANSWER_BUSY;
+    default: return ANSWER_RETRY;
   }
 }
 

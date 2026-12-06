@@ -24,6 +24,7 @@ class HttpHead {
   int status() const { return status_; }
   bool chunked() const { return chunked_; }
   uint32_t retryAfterS() const { return retryAfterS_; }  // 0 when not given
+  bool json() const { return json_; }  // Content-Type: application/json
 
  private:
   void line();
@@ -32,7 +33,21 @@ class HttpHead {
   int status_ = 0;
   bool chunked_ = false;
   uint32_t retryAfterS_ = 0;
+  bool json_ = false;
 };
+
+// What the answer to the stream's request asks of the device.
+enum StreamAnswer : uint8_t {
+  ANSWER_OPEN,     // 200: the stream is open
+  ANSWER_REFUSED,  // the server refused the token: retrying soon does not help
+  ANSWER_BUSY,     // 429: wait Retry-After, or a minute
+  ANSWER_RETRY,    // anything else: try again with the usual backoff
+};
+// 401 and 403 refuse the token. A 404 refuses it only when it is the server's
+// own JSON answer (no controller belongs to the token); a 404 without JSON
+// comes from a proxy in front of the server, which answers that while the
+// server restarts, so it is retried like no answer at all.
+StreamAnswer streamAnswer(const HttpHead &head);
 
 // The body: events out of (possibly chunked) bytes.
 class SseReader {

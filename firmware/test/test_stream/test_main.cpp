@@ -188,6 +188,55 @@ static void test_the_response_head() {
   TEST_ASSERT_EQUAL(401, head.status());
 }
 
+static StreamAnswer answerTo(const char *text) {
+  HttpHead head;
+  head.reset();
+  for (const char *p = text; *p; p++) head.feed(*p);
+  return streamAnswer(head);
+}
+
+static void test_what_each_answer_asks_of_the_device() {
+  TEST_ASSERT_EQUAL(ANSWER_OPEN, answerTo("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n"));
+  TEST_ASSERT_EQUAL(ANSWER_REFUSED,
+                    answerTo("HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\n\r\n"));
+  TEST_ASSERT_EQUAL(ANSWER_REFUSED, answerTo("HTTP/1.1 403 Forbidden\r\nContent-Type: text/html\r\n\r\n"));
+  TEST_ASSERT_EQUAL(ANSWER_BUSY, answerTo("HTTP/1.1 429 Too Many Requests\r\nRetry-After: 60\r\n\r\n"));
+  TEST_ASSERT_EQUAL(ANSWER_RETRY, answerTo("HTTP/1.1 502 Bad Gateway\r\n\r\n"));
+  TEST_ASSERT_EQUAL(ANSWER_RETRY, answerTo("HTTP/1.1 503 Service Unavailable\r\n\r\n"));
+  TEST_ASSERT_EQUAL(ANSWER_RETRY, answerTo("garbage\r\n\r\n"));
+}
+
+// The server says no controller belongs to the token: that is its own JSON
+// answer, and it refuses the token as a 401 does.
+static void test_a_404_from_the_server_refuses_the_token() {
+  TEST_ASSERT_EQUAL(ANSWER_REFUSED,
+                    answerTo("HTTP/1.1 404 Not Found\r\nContent-Type: application/json; charset=utf-8\r\n\r\n"));
+  TEST_ASSERT_EQUAL(ANSWER_REFUSED, answerTo("HTTP/1.1 404 Not Found\r\ncontent-type:APPLICATION/JSON\r\n\r\n"));
+}
+
+// A proxy in front of the server answers 404 while the server restarts (it has
+// no route to it for those seconds). The device must come back as soon as the
+// server does, not wait as if its token were refused.
+static void test_a_404_from_a_proxy_while_the_server_restarts_is_retried() {
+  TEST_ASSERT_EQUAL(ANSWER_RETRY,
+                    answerTo("HTTP/1.1 404 Not Found\r\nContent-Type: text/plain; charset=utf-8\r\n"
+                             "Content-Length: 19\r\n\r\n"));
+  TEST_ASSERT_EQUAL(ANSWER_RETRY, answerTo("HTTP/1.1 404 Not Found\r\nContent-Type: text/html\r\n\r\n"));
+  TEST_ASSERT_EQUAL(ANSWER_RETRY, answerTo("HTTP/1.1 404 Not Found\r\n\r\n"));
+}
+
+// A reused head forgets the type of the last answer.
+static void test_a_reset_head_forgets_the_content_type() {
+  HttpHead head;
+  head.reset();
+  for (const char *p = "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\n\r\n"; *p; p++) head.feed(*p);
+  TEST_ASSERT_TRUE(head.json());
+  head.reset();
+  for (const char *p = "HTTP/1.1 404 Not Found\r\n\r\n"; *p; p++) head.feed(*p);
+  TEST_ASSERT_FALSE(head.json());
+  TEST_ASSERT_EQUAL(ANSWER_RETRY, streamAnswer(head));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_events_of_a_plain_body);
@@ -198,5 +247,9 @@ int main() {
   RUN_TEST(test_an_event_of_exactly_a_frame_in_several_lines_comes_through);
   RUN_TEST(test_a_frame_of_16_kb_comes_through);
   RUN_TEST(test_the_response_head);
+  RUN_TEST(test_what_each_answer_asks_of_the_device);
+  RUN_TEST(test_a_404_from_the_server_refuses_the_token);
+  RUN_TEST(test_a_404_from_a_proxy_while_the_server_restarts_is_retried);
+  RUN_TEST(test_a_reset_head_forgets_the_content_type);
   return UNITY_END();
 }

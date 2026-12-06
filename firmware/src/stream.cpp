@@ -104,22 +104,25 @@ static void connect() {
 
 static void headersDone() {
   const int status = head.status();
-  if (status == 200) {
-    phase = BODY;
-    openedAt = millis();
-    reader.begin(head.chunked(), onEvent, nullptr);
-    return;
-  }
   char why[64];
-  if (status == 401 || status == 403 || status == 404) {
-    snprintf(why, sizeof(why), "The server refused the token (%d)", status);
-    drop(why, lc::STREAM_REFUSED, REFUSED_WAIT_MS);
-  } else if (status == 429) {
-    drop("The server is busy (429)", lc::STREAM_UNREACHED,
-         head.retryAfterS() ? head.retryAfterS() * 1000UL : BUSY_WAIT_MS);
-  } else {
-    snprintf(why, sizeof(why), "The server answered %d", status);
-    drop(why, lc::STREAM_UNREACHED);
+  switch (lc::streamAnswer(head)) {
+    case lc::ANSWER_OPEN:
+      phase = BODY;
+      openedAt = millis();
+      reader.begin(head.chunked(), onEvent, nullptr);
+      return;
+    case lc::ANSWER_REFUSED:
+      snprintf(why, sizeof(why), "The server refused the token (%d)", status);
+      drop(why, lc::STREAM_REFUSED, REFUSED_WAIT_MS);
+      return;
+    case lc::ANSWER_BUSY:
+      drop("The server is busy (429)", lc::STREAM_UNREACHED,
+           head.retryAfterS() ? head.retryAfterS() * 1000UL : BUSY_WAIT_MS);
+      return;
+    case lc::ANSWER_RETRY:
+      snprintf(why, sizeof(why), "The server answered %d", status);
+      drop(why, lc::STREAM_UNREACHED);
+      return;
   }
 }
 

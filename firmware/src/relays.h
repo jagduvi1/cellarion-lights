@@ -21,4 +21,9 @@ const uint32_t SETTLE_MS = 150;
 // relay just closed (wait SETTLE_MS before drawing).
 bool update(uint32_t now, const uint8_t *relay, uint8_t count, bool low, const bool *need);
 
+// Whether the strip that `relay` powers has power now: no relay (lc::NO_RELAY)
+// means always. Never send data to a strip that has none: its LEDs would try
+// to draw current through the data line.
+bool powered(uint8_t relay);
+
 }  // namespace relays

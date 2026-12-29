@@ -83,6 +83,16 @@ A full image **erases the settings** (Wi-Fi, password, token), like a new board.
    until you find the last one. GPIO 16 is the default for strip 1. Avoid GPIO 2, 12 and 15: they decide how the
    chip starts, so a strip or a level shifter on them can keep the board from starting.
 5. **Power.** Under *Power*: how the strips get their power (below), and a top brightness.
+6. **A power relay** (optional). If a relay on your board, or one you add, switches the strips' power, give each strip
+   the GPIO of its relay under *LED strips* (None by default; strips may share one; tick *The relays close on a
+   low signal* for an active-low relay). A relay closes only while its strips have something to show, and opens two
+   seconds after they go dark; the device sends no data to a strip whose relay is open. The strip tests close the
+   relay chosen in their row, saved or not. A relay pin cannot be a strip's data wire. GPIO 12 is a start-up pin:
+   fine when the board has its relay wired there (the Domraem ESP32 USB-WLE-A does), but a separate relay module
+   with a pull-up on it can keep the board from starting.
+
+At the bottom of the page, *Device log* shows the device's recent log lines (collapsed until opened), for boards
+you cannot reach over a serial cable.
 
 Then set up a rack's lights in Cellarion: on the cellar's *Racks* page, a rack's tools (⋮) → *Set up lights*.
 

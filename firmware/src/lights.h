@@ -62,7 +62,10 @@ Stats stats();
 //   ONE_LED    LED `n` (from 0) alone, to find the last one.
 //   ALL        the first `n` LEDs, dim white, as far as the budget allows.
 enum TestMode : uint8_t { TEST_OFF, TEST_CHANNELS3, TEST_CHANNELS4, TEST_ORDER, TEST_ONE_LED, TEST_ALL };
+// `relay` (lc::NO_RELAY = none) and `relayLow` are the row's power relay,
+// saved or not: the test closes it while it runs. A pin that is a saved
+// relay's is refused.
 // nullptr when the test is on, else what is wrong.
-const char *test(TestMode mode, uint8_t pin, const char *order, uint16_t n);
+const char *test(TestMode mode, uint8_t pin, const char *order, uint16_t n, uint8_t relay, bool relayLow);
 
 }  // namespace lights

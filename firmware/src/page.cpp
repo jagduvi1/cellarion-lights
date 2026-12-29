@@ -401,7 +401,8 @@ static void stripsSection(Out &o, const auth::Session &session) {
        "34 to 39 can only read.</p>"
        "<p class=\"note\">A power relay (optional) switches the strip's power: it closes only while the strip has "
        "something to show, and opens two seconds after it goes dark. Strips may share a relay. A relay may use "
-       "GPIO 12; the avoid-list above is about data wires.</p>"
+       "GPIO 12 when the board has its relay wired there. A separate relay module with a pull-up on GPIO 12 "
+       "can keep the board from starting.</p>"
        "<label class=\"inline\"><input type=\"checkbox\" name=\"relayLow\" value=\"1\""
     << (app::settings.relayLow ? " checked" : "")
     << "> The relays close on a low signal</label><br><button>Save the strips</button></form>";
@@ -571,6 +572,7 @@ static const char SCRIPT[] =
     "function say(s){$('tMsg').textContent=s}"
     "function f(n,o){return document.querySelector('[name='+n+o+']')}"
     "function t(mode,n){const o=$('tOut').value;post('/test',{mode,pin:f('pin',o).value,order:f('order',o).value,"
+    "relay:f('relay',o).value,relayLow:document.querySelector('[name=relayLow]').checked?'1':'',"
     "n:n!=null?n:(f('leds',o).value||0)}).then(j=>say(j.error||j.ok))}"
     "function pick(k){let v='';for(let i=0;i<k;i++)v+=$('c'+k+i).value;"
     "if(new Set(v).size<k){say('Each colour once, please.');return}"

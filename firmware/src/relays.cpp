@@ -2,6 +2,7 @@
 #include "relays.h"
 
 #include <Arduino.h>
+#include <driver/gpio.h>
 
 #include "settings.h"
 
@@ -18,6 +19,8 @@ static Pin pins[GPIO_N];
 
 static void write(uint8_t pin, bool on, bool low) { digitalWrite(pin, on != low ? HIGH : LOW); }
 
+bool powered(uint8_t relay) { return relay == lc::NO_RELAY || (relay < GPIO_N && pins[relay].on); }
+
 bool update(uint32_t now, const uint8_t *relay, uint8_t count, bool low, const bool *need) {
   bool wantOn[GPIO_N] = {};
   bool used[GPIO_N] = {};
@@ -28,7 +31,7 @@ bool update(uint32_t now, const uint8_t *relay, uint8_t count, bool low, const b
     wantOn[p] = wantOn[p] || need[o];
   }
   bool closed = false;
-  for (uint8_t p = 1; p < GPIO_N; p++) {
+  for (uint8_t p = 0; p < GPIO_N; p++) {
     Pin &r = pins[p];
     if (r.driven && (!used[p] || r.low != low)) {  // given up, or the polarity changed
       write(p, false, r.low);
@@ -37,9 +40,9 @@ bool update(uint32_t now, const uint8_t *relay, uint8_t count, bool low, const b
     }
     if (!used[p]) continue;
     if (!r.driven) {
-      pinMode(p, OUTPUT);
       r.low = low;
-      write(p, false, r.low);
+      gpio_set_level((gpio_num_t)p, false != r.low);  // the open level is set before the pin drives it
+      pinMode(p, OUTPUT);
       r.driven = true;
       r.on = false;
     }

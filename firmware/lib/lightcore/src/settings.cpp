@@ -76,6 +76,7 @@ void defaultSettings(Settings &s) {
   for (uint8_t o = 0; o < MAX_OUTPUTS; o++) {
     s.outputs[o].pin = o == 0 ? DEFAULT_PIN : 0;
     s.outputs[o].leds = o == 0 ? 300 : 0;
+    s.outputs[o].relay = NO_RELAY;
     copyText(s.outputs[o].order, sizeof(s.outputs[o].order), "GRB");
   }
   s.powerMode = POWER_USB;

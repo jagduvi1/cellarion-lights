@@ -35,10 +35,11 @@ struct OutputCfg {
   uint8_t pin;
   uint16_t leds;
   char order[5];  // "GRB", "GRBW"…
-  uint8_t relay;  // GPIO of a relay that powers this strip; NO_RELAY (0, the BOOT button) = none
+  uint8_t relay;  // GPIO of a relay that powers this strip, or NO_RELAY
 };
 
-const uint8_t NO_RELAY = 0;
+// No GPIO on any chip has this number.
+const uint8_t NO_RELAY = 255;
 
 struct Settings {
   char server[128];  // "https://cellarion.app", no slash at the end

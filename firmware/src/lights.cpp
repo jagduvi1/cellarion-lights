@@ -43,6 +43,8 @@ struct TestReq {
   uint16_t n;
   uint16_t length;
   uint8_t value;
+  uint8_t relay;  // the row's power relay, saved or not
+  bool relayLow;
 };
 
 // Three pictures: the loop composes into `back`, then swaps it with `ready`
@@ -124,7 +126,7 @@ static void rebuildStrips(const StripCfg &want) {
   for (uint8_t o = 0; o < built.count; o++) {
     if (!strips[o]) continue;
     strips[o]->clear();  // nothing stays lit past a shorter strip or on a pin given up
-    strips[o]->show();
+    if (relays::powered(built.relay[o])) strips[o]->show();
     delete strips[o];
     strips[o] = nullptr;
   }
@@ -148,6 +150,8 @@ static void prepareColours(const lc::Scene &s, uint32_t now, const Round &r) {
     lc::scaleChannels(rgbw, 4, f, rgbwCol[k].c);
   }
 }
+
+static bool testPowered() { return relays::powered(testBuilt.relay); }
 
 static void draw(uint8_t o, uint32_t now, const Round &r) {
   Adafruit_NeoPixel *strip = strips[o];
@@ -212,9 +216,24 @@ static void fillTest(Adafruit_NeoPixel *strip, const TestReq &t) {
 
 static bool frontLit[lc::MAX_OUTPUTS];  // output o has a lit LED in `front`
 
-// `need[o]`: output o must have power now. Waits for a relay that just closed.
-static bool powerStrips(uint32_t now, const StripCfg &want, const bool *need) {
-  const bool closed = relays::update(now, want.relay, want.count, want.relayLow, need);
+// `need[o]`: output o must have power now. During a test, `test` adds the
+// relay of the strip under test (which may not be saved). Waits for a relay
+// that just closed.
+static bool powerStrips(uint32_t now, const StripCfg &want, const bool *need, const TestReq *test = nullptr) {
+  uint8_t relay[lc::MAX_OUTPUTS + 1];
+  bool needed[lc::MAX_OUTPUTS + 1];
+  uint8_t count = want.count;
+  for (uint8_t o = 0; o < count; o++) {
+    relay[o] = want.relay[o];
+    needed[o] = need[o];
+  }
+  bool low = want.relayLow;
+  if (test) {
+    relay[count] = test->relay;
+    needed[count++] = true;
+    low = test->relayLow;
+  }
+  const bool closed = relays::update(now, relay, count, low, needed);
   if (closed) vTaskDelay(pdMS_TO_TICKS(relays::SETTLE_MS));
   return closed;
 }
@@ -232,7 +251,7 @@ static void computeLit() {
 static void endTest() {
   if (testStrip) {
     testStrip->clear();
-    testStrip->show();
+    if (testPowered()) testStrip->show();
     delete testStrip;
     testStrip = nullptr;
   }
@@ -253,7 +272,7 @@ static bool applyTest(uint32_t now, const TestReq &req, const StripCfg &want) {
     for (uint8_t o = 0; o < built.count; o++) {
       if (!strips[o]) continue;
       strips[o]->clear();
-      strips[o]->show();
+      if (relays::powered(built.relay[o])) strips[o]->show();
     }
   }
   const bool same = testStrip && testBuilt.pin == req.pin && testBuilt.type == req.type &&
@@ -261,7 +280,7 @@ static bool applyTest(uint32_t now, const TestReq &req, const StripCfg &want) {
   if (!same) {
     if (testStrip) {
       testStrip->clear();
-      testStrip->show();
+      if (testPowered()) testStrip->show();
       delete testStrip;
     }
     testStrip = new Adafruit_NeoPixel(req.length, req.pin, req.type + NEO_KHZ800);
@@ -269,9 +288,8 @@ static bool applyTest(uint32_t now, const TestReq &req, const StripCfg &want) {
   }
   testBuilt = req;
   fillTest(testStrip, testBuilt);
-  bool need[lc::MAX_OUTPUTS];
-  for (uint8_t o = 0; o < lc::MAX_OUTPUTS; o++) need[o] = o < want.count && want.pin[o] == req.pin;
-  powerStrips(now, want, need);
+  const bool none[lc::MAX_OUTPUTS] = {};  // the saved strips are dark meanwhile
+  powerStrips(now, want, none, &req);
   testStrip->show();
   testOn = true;
   testSince = now;
@@ -294,32 +312,34 @@ static void drawRound(uint32_t now, const Round &r) {
   }
   if (r.test.seq != testDone && applyTest(now, r.test, r.want)) needRebuild = true;
   const bool looks = lookLit(r.button) || (!frameOn && lookLit(r.signal));
-  {
-    bool need[lc::MAX_OUTPUTS] = {};
-    for (uint8_t o = 0; o < r.want.count; o++) {
-      if (testOn) need[o] = r.want.pin[o] == testBuilt.pin;
-      else need[o] = (frameOn && frontLit[o]) || (o == 0 && looks);
-    }
-    if (powerStrips(now, r.want, need)) forceNow = true;
-  }
-  if (testOn) {
-    if (now - testSince < TEST_MS) {
-      if (now - testShownAt >= REFRESH_MS) {
-        testStrip->show();
-        testShownAt = now;
-      }
-      return;
-    }
+  if (testOn && now - testSince >= TEST_MS) {
     endTest();
     needRebuild = true;  // give the pins back to the strips and draw the frame again
   }
-  if (needRebuild) {
+  // Build the strips before the relays are set: building lets go of the old
+  // data pins, and one of them may be a relay's pin now.
+  if (!testOn && needRebuild) {
     rebuildStrips(r.want);
     needRebuild = false;
     forceNow = true;
   }
+  {
+    bool need[lc::MAX_OUTPUTS] = {};
+    if (!testOn) {
+      for (uint8_t o = 0; o < r.want.count; o++) need[o] = (frameOn && frontLit[o]) || (o == 0 && looks);
+    }
+    if (powerStrips(now, r.want, need, testOn ? &testBuilt : nullptr)) forceNow = true;
+  }
+  if (testOn) {
+    if (now - testShownAt >= REFRESH_MS && testPowered()) {
+      testStrip->show();
+      testShownAt = now;
+    }
+    return;
+  }
   bool colours = false;
   for (uint8_t o = 0; o < built.count; o++) {
+    if (!relays::powered(built.relay[o])) continue;  // no data to a strip without power
     const bool moving = (frameOn && front->animated[o]) || (o == 0 && looks);
     const uint32_t age = now - shownAt[o];
     if (!(forceNow || age >= REFRESH_MS || (moving && age >= ANIMATE_MS))) continue;
@@ -523,12 +543,20 @@ static uint16_t patternSum(TestMode mode, bool rgbw) {
   }
 }
 
-const char *test(TestMode mode, uint8_t pin, const char *order, uint16_t n) {
+const char *test(TestMode mode, uint8_t pin, const char *order, uint16_t n, uint8_t relay, bool relayLow) {
   TestReq t = {};
   t.mode = mode;
   t.pin = pin;
+  t.relay = relay;
+  t.relayLow = relayLow;
   if (mode != TEST_OFF) {
     if (!lc::pinUsable(pin)) return "That GPIO cannot drive a strip on this board.";
+    // The test strip builds a driver on `pin`, which lets the pin go as an
+    // input afterwards: on a relay's pin the relay would stop switching.
+    if (relay != lc::NO_RELAY && !lc::pinUsable(relay)) return "That GPIO cannot drive a relay on this board.";
+    if (relay == pin) return "The relay and the data wire cannot share a GPIO.";
+    for (uint8_t o = 0; o < cfg.outputCount; o++)
+      if (cfg.outputs[o].relay == pin) return "That GPIO is a power relay's; choose the strip's data GPIO.";
     uint16_t pattern = 8;  // a few dark LEDs after the pattern make a strip with a white LED show itself
     if (mode == TEST_CHANNELS3) {
       t.type = NEO_RGB;

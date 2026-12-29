@@ -270,6 +270,14 @@ static void onServer() {
   redirect(cleared ? "/?m=server-token" : "/?m=server");
 }
 
+// A relay GPIO from the form: empty = none; a number that is no GPIO is kept as one the checks refuse.
+static uint8_t relayArg(const char *name) {
+  const String v = server.arg(name);
+  if (!v.length()) return lc::NO_RELAY;
+  const long n = v.toInt();
+  return (uint8_t)(n < 0 || n >= lc::NO_RELAY ? lc::NO_RELAY - 1 : n);
+}
+
 static void onStrips() {
   const auth::Session *s = formSession();
   if (!s) return;
@@ -283,9 +291,7 @@ static void onStrips() {
     snprintf(name, sizeof(name), "pin%u", o);
     outs[o].pin = (uint8_t)server.arg(name).toInt();
     snprintf(name, sizeof(name), "relay%u", o);
-    // Empty = none; a number outside a byte is kept as 255, which the check below refuses.
-    const long relay = server.arg(name).toInt();
-    outs[o].relay = (uint8_t)(relay < 0 || relay > 255 ? 255 : relay);
+    outs[o].relay = relayArg(name);
     snprintf(name, sizeof(name), "order%u", o);
     snprintf(outs[o].order, sizeof(outs[o].order), "%s", server.arg(name).c_str());
     for (char *c = outs[o].order; *c; c++) *c = (char)toupper((unsigned char)*c);
@@ -434,7 +440,8 @@ static void onTest() {
     m = lights::TEST_ALL;
     ok = "The strip is lit, dim, up to the number of LEDs given. Does it end where the strip ends?";
   }
-  const char *problem = lights::test(m, pin, order.c_str(), (uint16_t)(n < 0 ? 0 : n > 65535 ? 65535 : n));
+  const char *problem = lights::test(m, pin, order.c_str(), (uint16_t)(n < 0 ? 0 : n > 65535 ? 65535 : n),
+                                     relayArg("relay"), server.arg("relayLow") == "1");
   if (problem) jsonMessage(400, "error", problem);
   else jsonMessage(200, "ok", ok);
 }

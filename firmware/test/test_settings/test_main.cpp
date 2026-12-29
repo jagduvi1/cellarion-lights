@@ -19,6 +19,7 @@ static void test_defaults_are_one_strip_on_gpio_16_and_usb_power() {
   TEST_ASSERT_EQUAL_STRING("GRB", s.outputs[0].order);
   TEST_ASSERT_EQUAL(500, budgetMa(s));
   TEST_ASSERT_EQUAL(100, s.maxLevel);
+  for (uint8_t o = 0; o < MAX_OUTPUTS; o++) TEST_ASSERT_EQUAL(NO_RELAY, s.outputs[o].relay);
 }
 
 static void test_the_test_firmwares_values_come_through_unchanged() {
@@ -57,9 +58,9 @@ static void test_a_later_strip_that_cannot_work_is_dropped() {
   Settings s;
   defaultSettings(s);
   s.outputCount = 3;
-  s.outputs[0] = {16, 1500, "GRB"};
-  s.outputs[1] = {17, 1000, "grbw"};
-  s.outputs[2] = {18, 10, "GRB"};
+  s.outputs[0] = {16, 1500, "GRB", NO_RELAY};
+  s.outputs[1] = {17, 1000, "grbw", NO_RELAY};
+  s.outputs[2] = {18, 10, "GRB", NO_RELAY};
   sanitize(s);
   TEST_ASSERT_EQUAL(2, s.outputCount);  // the third has no LEDs left under 2,048
   TEST_ASSERT_EQUAL(548, s.outputs[1].leds);
@@ -67,7 +68,7 @@ static void test_a_later_strip_that_cannot_work_is_dropped() {
 
   defaultSettings(s);
   s.outputCount = 2;
-  s.outputs[1] = {16, 10, "GRB"};  // the same pin twice
+  s.outputs[1] = {16, 10, "GRB", NO_RELAY};  // the same pin twice
   sanitize(s);
   TEST_ASSERT_EQUAL(1, s.outputCount);
 }
@@ -82,16 +83,16 @@ static void test_own_supply_leaves_headroom() {
 
 static void test_outputs_are_checked_before_they_are_saved() {
   char why[96];
-  OutputCfg ok[] = {{16, 145, "GRB"}, {17, 60, "GRBW"}};
+  OutputCfg ok[] = {{16, 145, "GRB", NO_RELAY}, {17, 60, "GRBW", NO_RELAY}};
   TEST_ASSERT_FALSE(outputsProblem(ok, 2, why, sizeof(why)));
-  OutputCfg twice[] = {{16, 145, "GRB"}, {16, 60, "GRB"}};
+  OutputCfg twice[] = {{16, 145, "GRB", NO_RELAY}, {16, 60, "GRB", NO_RELAY}};
   TEST_ASSERT_TRUE(outputsProblem(twice, 2, why, sizeof(why)));
   TEST_ASSERT_NOT_NULL(strstr(why, "GPIO 16"));
-  OutputCfg flash[] = {{7, 145, "GRB"}};
+  OutputCfg flash[] = {{7, 145, "GRB", NO_RELAY}};
   TEST_ASSERT_TRUE(outputsProblem(flash, 1, why, sizeof(why)));
-  OutputCfg many[] = {{16, 2000, "GRB"}, {17, 100, "GRB"}};
+  OutputCfg many[] = {{16, 2000, "GRB", NO_RELAY}, {17, 100, "GRB", NO_RELAY}};
   TEST_ASSERT_TRUE(outputsProblem(many, 2, why, sizeof(why)));
-  OutputCfg order[] = {{16, 20, "RGX"}};
+  OutputCfg order[] = {{16, 20, "RGX", NO_RELAY}};
   TEST_ASSERT_TRUE(outputsProblem(order, 1, why, sizeof(why)));
 }
 
@@ -127,9 +128,9 @@ static void test_a_relay_is_checked_before_it_is_saved() {
   char why[96];
   OutputCfg shared[] = {{16, 10, "GRB", 12}, {17, 10, "GRB", 12}};
   TEST_ASSERT_FALSE(outputsProblem(shared, 2, why, sizeof(why)));
-  OutputCfg onData[] = {{16, 10, "GRB", 0}, {17, 10, "GRB", 16}};
+  OutputCfg onData[] = {{16, 10, "GRB", NO_RELAY}, {17, 10, "GRB", 16}};
   TEST_ASSERT_TRUE(outputsProblem(onData, 2, why, sizeof(why)));
-  OutputCfg bad[] = {{16, 10, "GRB", 255}};
+  OutputCfg bad[] = {{16, 10, "GRB", 6}};  // a flash pin
   TEST_ASSERT_TRUE(outputsProblem(bad, 1, why, sizeof(why)));
 }
 

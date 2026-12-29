@@ -115,6 +115,7 @@ Open the board's own page. Its address is shown at the end of the install (or fi
    - Move the slider until the **last** LED lights. That is the number of LEDs.
 3. **Say how it is powered** (way A, B, C or D from section 4). That sets the power budget. Way A is the default.
 4. **Top brightness.** In a dark cellar LEDs look far brighter than in daylight. Start low.
+5. **Power relay (only if you have one).** Some boards have a relay that switches the strips' power. Choose its GPIO in the strip's row under *LED strips*, and tick *The relays close on a low signal* if it closes when the pin goes low. The strips then have power only while something is lit, so dark strips draw nothing. The strip tests under *Find your strip's settings* close the relay chosen in the strip's row while they run, saved or not. Something wrong? Open *Device log* at the bottom of the page.
 
 ---
 

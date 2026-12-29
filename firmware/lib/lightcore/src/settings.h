@@ -35,13 +35,18 @@ struct OutputCfg {
   uint8_t pin;
   uint16_t leds;
   char order[5];  // "GRB", "GRBW"…
+  uint8_t relay;  // GPIO of a relay that powers this strip, or NO_RELAY
 };
+
+// No GPIO on any chip has this number.
+const uint8_t NO_RELAY = 255;
 
 struct Settings {
   char server[128];  // "https://cellarion.app", no slash at the end
   char token[96];
   uint8_t outputCount;  // 1 to MAX_OUTPUTS
   OutputCfg outputs[MAX_OUTPUTS];
+  bool relayLow;       // the relays close on a low signal
   uint8_t powerMode;
   uint16_t supplyMa;   // the supply's rating, POWER_SUPPLY only
   uint8_t maxLevel;    // top brightness, 1 to 100

@@ -76,6 +76,7 @@ void defaultSettings(Settings &s) {
   for (uint8_t o = 0; o < MAX_OUTPUTS; o++) {
     s.outputs[o].pin = o == 0 ? DEFAULT_PIN : 0;
     s.outputs[o].leds = o == 0 ? 300 : 0;
+    s.outputs[o].relay = NO_RELAY;
     copyText(s.outputs[o].order, sizeof(s.outputs[o].order), "GRB");
   }
   s.powerMode = POWER_USB;
@@ -117,6 +118,14 @@ void sanitize(Settings &s) {
     kept = o + 1;
   }
   s.outputCount = kept;
+  // A relay pin must be usable and not carry the data of a strip that is kept;
+  // strips that are not kept have no relay.
+  for (uint8_t o = 0; o < MAX_OUTPUTS; o++) {
+    OutputCfg &out = s.outputs[o];
+    bool bad = o >= kept || (out.relay != NO_RELAY && !pinUsable(out.relay));
+    for (uint8_t p = 0; p < kept && !bad; p++) bad = s.outputs[p].pin == out.relay;
+    if (bad) out.relay = NO_RELAY;
+  }
   if (s.powerMode != POWER_SUPPLY) s.powerMode = POWER_USB;
   if (s.supplyMa < 500) s.supplyMa = 500;
   if (s.supplyMa > 60000) s.supplyMa = 60000;
@@ -144,6 +153,18 @@ bool outputsProblem(const OutputCfg *outputs, uint8_t count, char *buf, size_t s
       if (outputs[p].pin == out.pin) {
         snprintf(buf, size, "Strips %u and %u are both on GPIO %u.", p + 1, o + 1, out.pin);
         return true;
+      }
+    }
+    if (out.relay != NO_RELAY) {
+      if (!pinUsable(out.relay)) {
+        snprintf(buf, size, "Strip %u: GPIO %u cannot drive a relay on this board.", o + 1, out.relay);
+        return true;
+      }
+      for (uint8_t p = 0; p < count; p++) {
+        if (outputs[p].pin == out.relay) {
+          snprintf(buf, size, "Strip %u: its relay is on GPIO %u, the data wire of strip %u.", o + 1, out.relay, p + 1);
+          return true;
+        }
       }
     }
     if (out.leds < 1 || out.leds > MAX_LEDS) {

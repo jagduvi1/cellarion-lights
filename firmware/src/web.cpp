@@ -270,6 +270,14 @@ static void onServer() {
   redirect(cleared ? "/?m=server-token" : "/?m=server");
 }
 
+// A relay GPIO from the form: empty = none; a number that is no GPIO is kept as one the checks refuse.
+static uint8_t relayArg(const char *name) {
+  const String v = server.arg(name);
+  if (!v.length()) return lc::NO_RELAY;
+  const long n = v.toInt();
+  return (uint8_t)(n < 0 || n >= lc::NO_RELAY ? lc::NO_RELAY - 1 : n);
+}
+
 static void onStrips() {
   const auth::Session *s = formSession();
   if (!s) return;
@@ -282,6 +290,8 @@ static void onStrips() {
     const long leds = server.hasArg(name) ? server.arg(name).toInt() : 0;
     snprintf(name, sizeof(name), "pin%u", o);
     outs[o].pin = (uint8_t)server.arg(name).toInt();
+    snprintf(name, sizeof(name), "relay%u", o);
+    outs[o].relay = relayArg(name);
     snprintf(name, sizeof(name), "order%u", o);
     snprintf(outs[o].order, sizeof(outs[o].order), "%s", server.arg(name).c_str());
     for (char *c = outs[o].order; *c; c++) *c = (char)toupper((unsigned char)*c);
@@ -302,6 +312,7 @@ static void onStrips() {
   lc::Settings next = app::settings;
   next.outputCount = count;
   for (uint8_t o = 0; o < count; o++) next.outputs[o] = outs[o];
+  next.relayLow = server.arg("relayLow") == "1";
   lc::sanitize(next);
   app::settings = next;
   store::saveStrips(next);
@@ -388,6 +399,16 @@ static void onScan() {
   sendJson(200, doc);
 }
 
+static void onLog() {
+  if (!guard()) return;
+  if (!session()) {
+    jsonMessage(401, "error", "Sign in first.");
+    return;
+  }
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "text/plain; charset=utf-8", logbuf::text());
+}
+
 static void onTest() {
   if (!postGuard()) return;
   const auth::Session *s = session();
@@ -419,7 +440,8 @@ static void onTest() {
     m = lights::TEST_ALL;
     ok = "The strip is lit, dim, up to the number of LEDs given. Does it end where the strip ends?";
   }
-  const char *problem = lights::test(m, pin, order.c_str(), (uint16_t)(n < 0 ? 0 : n > 65535 ? 65535 : n));
+  const char *problem = lights::test(m, pin, order.c_str(), (uint16_t)(n < 0 ? 0 : n > 65535 ? 65535 : n),
+                                     relayArg("relay"), server.arg("relayLow") == "1");
   if (problem) jsonMessage(400, "error", problem);
   else jsonMessage(200, "ok", ok);
 }
@@ -555,6 +577,7 @@ void begin() {
   server.on("/wifi", HTTP_POST, onWifi);
   server.on("/joinstate", HTTP_GET, onJoinState);
   server.on("/scan", HTTP_GET, onScan);
+  server.on("/log", HTTP_GET, onLog);
   server.on("/test", HTTP_POST, onTest);
   server.on("/restart", HTTP_POST, onRestart);
   server.on("/erase", HTTP_POST, onErase);

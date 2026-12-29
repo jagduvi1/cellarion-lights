@@ -360,12 +360,24 @@ static int freePin(const lc::Settings &s) {
   return -1;
 }
 
+static void relaySelect(Out &o, uint8_t output, int current) {
+  size_t count;
+  const uint8_t *pins = lc::usablePins(count);
+  o << "<select name=\"relay" << (long)output << "\"><option value=\"\">None</option>";
+  for (size_t i = 0; i < count; i++) {
+    o << "<option value=\"" << (long)pins[i] << "\"" << (pins[i] == current ? " selected" : "") << ">GPIO "
+      << (long)pins[i] << "</option>";
+  }
+  o << "</select>";
+}
+
 static void stripsSection(Out &o, const auth::Session &session) {
   const lc::Settings &s = app::settings;
   const uint8_t rows = s.outputCount < lc::MAX_OUTPUTS ? s.outputCount + 1 : lc::MAX_OUTPUTS;
   o << "<section id=\"strips\"><h2>LED strips</h2><form method=\"post\" action=\"/strips\">";
   csrf(o, session);
-  o << "<table><tr><th>Strip</th><th>GPIO of its data wire</th><th>LEDs</th><th>Colour order</th></tr>";
+  o << "<table><tr><th>Strip</th><th>GPIO of its data wire</th><th>LEDs</th><th>Colour order</th>"
+       "<th>GPIO of its power relay</th></tr>";
   for (uint8_t i = 0; i < rows; i++) {
     const bool used = i < s.outputCount;
     const lc::OutputCfg &out = s.outputs[i];
@@ -376,6 +388,8 @@ static void stripsSection(Out &o, const auth::Session &session) {
     else o << " placeholder=\"not used\"";
     o << "></td><td>";
     orderSelect(o, i, used ? out.order : "GRB");
+    o << "</td><td>";
+    relaySelect(o, i, used ? out.relay : lc::NO_RELAY);
     o << "</td></tr>";
   }
   o << "</table><p class=\"note\">Strip 1 is output 0 in Cellarion, strip 2 output 1, and so on: the numbers are "
@@ -384,7 +398,14 @@ static void stripsSection(Out &o, const auth::Session &session) {
        "<p class=\"note\">GPIO 16 to 33 are good choices. Avoid GPIO 2, 12 and 15: they decide how the chip starts, "
        "so a strip or a level shifter on them can keep the board from starting (and 2 is the board's own LED on "
        "many boards). 0 is the BOOT button, 1 and 3 the USB serial port, 6 to 11 belong to the flash chip, and "
-       "34 to 39 can only read.</p><button>Save the strips</button></form>";
+       "34 to 39 can only read.</p>"
+       "<p class=\"note\">A power relay (optional) switches the strip's power: it closes only while the strip has "
+       "something to show, and opens two seconds after it goes dark. Strips may share a relay. A relay may use "
+       "GPIO 12 when the board has its relay wired there. A separate relay module with a pull-up on GPIO 12 "
+       "can keep the board from starting.</p>"
+       "<label class=\"inline\"><input type=\"checkbox\" name=\"relayLow\" value=\"1\""
+    << (app::settings.relayLow ? " checked" : "")
+    << "> The relays close on a low signal</label><br><button>Save the strips</button></form>";
 
   // The strip finder works on the rows above, saved or not.
   o << "<h3>Find your strip's settings</h3>"
@@ -537,6 +558,12 @@ static void deviceSection(Out &o, const auth::Session &session) {
        "<button>Erase</button></form></section>";
 }
 
+static void logSection(Out &o) {
+  o << "<section><details id=\"logBox\"><summary>Device log (for debugging)</summary>"
+       "<pre id=\"log\" style=\"max-height:20rem;overflow:auto;white-space:pre-wrap\">Loading&hellip;</pre>"
+       "</details></section>";
+}
+
 static const char SCRIPT[] =
     "<script>"
     "const C=document.querySelector('meta[name=csrf]').content,$=i=>document.getElementById(i);"
@@ -545,6 +572,7 @@ static const char SCRIPT[] =
     "function say(s){$('tMsg').textContent=s}"
     "function f(n,o){return document.querySelector('[name='+n+o+']')}"
     "function t(mode,n){const o=$('tOut').value;post('/test',{mode,pin:f('pin',o).value,order:f('order',o).value,"
+    "relay:f('relay',o).value,relayLow:document.querySelector('[name=relayLow]').checked?'1':'',"
     "n:n!=null?n:(f('leds',o).value||0)}).then(j=>say(j.error||j.ok))}"
     "function pick(k){let v='';for(let i=0;i<k;i++)v+=$('c'+k+i).value;"
     "if(new Set(v).size<k){say('Each colour once, please.');return}"
@@ -565,6 +593,10 @@ static const char SCRIPT[] =
     "x.onerror=()=>{m.textContent='The upload broke off. The device starts again on the firmware it had; '"
     "+'this page comes back in about 20 seconds.';setTimeout(()=>location.href='/',25000)};"
     "const d=new FormData();d.append('firmware',file);x.send(d);m.textContent='Sending\\u2026'};"
+    "{const b=$('logBox'),p=$('log');let h=0;function lg(){if(!b.open)return;fetch('/log').then(r=>r.text())"
+    ".then(x=>{const e=p.scrollTop+p.clientHeight>=p.scrollHeight-8;p.textContent=x;if(e)p.scrollTop=p.scrollHeight;"
+    "h=setTimeout(lg,3000)}).catch(()=>{h=setTimeout(lg,5000)})}"
+    "b.ontoggle=()=>{clearTimeout(h);lg()}}"
     "</script>";
 
 void home(WebServer &server, const auth::Session &session, const char *msg, bool problem) {
@@ -581,6 +613,7 @@ void home(WebServer &server, const auth::Session &session, const char *msg, bool
   passwordSection(o, session);
   firmwareSection(o, session);
   deviceSection(o, session);
+  logSection(o);
   o << SCRIPT;
   foot(o);
 }

@@ -19,6 +19,7 @@ static void test_defaults_are_one_strip_on_gpio_16_and_usb_power() {
   TEST_ASSERT_EQUAL_STRING("GRB", s.outputs[0].order);
   TEST_ASSERT_EQUAL(500, budgetMa(s));
   TEST_ASSERT_EQUAL(100, s.maxLevel);
+  for (uint8_t o = 0; o < MAX_OUTPUTS; o++) TEST_ASSERT_EQUAL(NO_RELAY, s.outputs[o].relay);
 }
 
 static void test_the_test_firmwares_values_come_through_unchanged() {
@@ -57,9 +58,9 @@ static void test_a_later_strip_that_cannot_work_is_dropped() {
   Settings s;
   defaultSettings(s);
   s.outputCount = 3;
-  s.outputs[0] = {16, 1500, "GRB"};
-  s.outputs[1] = {17, 1000, "grbw"};
-  s.outputs[2] = {18, 10, "GRB"};
+  s.outputs[0] = {16, 1500, "GRB", NO_RELAY};
+  s.outputs[1] = {17, 1000, "grbw", NO_RELAY};
+  s.outputs[2] = {18, 10, "GRB", NO_RELAY};
   sanitize(s);
   TEST_ASSERT_EQUAL(2, s.outputCount);  // the third has no LEDs left under 2,048
   TEST_ASSERT_EQUAL(548, s.outputs[1].leds);
@@ -67,7 +68,7 @@ static void test_a_later_strip_that_cannot_work_is_dropped() {
 
   defaultSettings(s);
   s.outputCount = 2;
-  s.outputs[1] = {16, 10, "GRB"};  // the same pin twice
+  s.outputs[1] = {16, 10, "GRB", NO_RELAY};  // the same pin twice
   sanitize(s);
   TEST_ASSERT_EQUAL(1, s.outputCount);
 }
@@ -82,17 +83,55 @@ static void test_own_supply_leaves_headroom() {
 
 static void test_outputs_are_checked_before_they_are_saved() {
   char why[96];
-  OutputCfg ok[] = {{16, 145, "GRB"}, {17, 60, "GRBW"}};
+  OutputCfg ok[] = {{16, 145, "GRB", NO_RELAY}, {17, 60, "GRBW", NO_RELAY}};
   TEST_ASSERT_FALSE(outputsProblem(ok, 2, why, sizeof(why)));
-  OutputCfg twice[] = {{16, 145, "GRB"}, {16, 60, "GRB"}};
+  OutputCfg twice[] = {{16, 145, "GRB", NO_RELAY}, {16, 60, "GRB", NO_RELAY}};
   TEST_ASSERT_TRUE(outputsProblem(twice, 2, why, sizeof(why)));
   TEST_ASSERT_NOT_NULL(strstr(why, "GPIO 16"));
-  OutputCfg flash[] = {{7, 145, "GRB"}};
+  OutputCfg flash[] = {{7, 145, "GRB", NO_RELAY}};
   TEST_ASSERT_TRUE(outputsProblem(flash, 1, why, sizeof(why)));
-  OutputCfg many[] = {{16, 2000, "GRB"}, {17, 100, "GRB"}};
+  OutputCfg many[] = {{16, 2000, "GRB", NO_RELAY}, {17, 100, "GRB", NO_RELAY}};
   TEST_ASSERT_TRUE(outputsProblem(many, 2, why, sizeof(why)));
-  OutputCfg order[] = {{16, 20, "RGX"}};
+  OutputCfg order[] = {{16, 20, "RGX", NO_RELAY}};
   TEST_ASSERT_TRUE(outputsProblem(order, 1, why, sizeof(why)));
+}
+
+static void test_a_relay_may_be_shared_but_not_sit_on_a_strips_data_pin() {
+  Settings s;
+  defaultSettings(s);
+  s.outputCount = 2;
+  s.outputs[0] = {16, 10, "GRB", 12};
+  s.outputs[1] = {17, 10, "GRB", 12};  // shares the relay
+  sanitize(s);
+  TEST_ASSERT_EQUAL(12, s.outputs[0].relay);
+  TEST_ASSERT_EQUAL(12, s.outputs[1].relay);
+  s.outputs[1].relay = 16;  // strip 1's data wire
+  sanitize(s);
+  TEST_ASSERT_EQUAL(NO_RELAY, s.outputs[1].relay);
+  s.outputs[0].relay = 7;  // a flash pin
+  sanitize(s);
+  TEST_ASSERT_EQUAL(NO_RELAY, s.outputs[0].relay);
+}
+
+static void test_a_stale_pin_on_an_unused_strip_does_not_clear_a_relay() {
+  Settings s;
+  defaultSettings(s);
+  s.outputs[0] = {16, 10, "GRB", 17};
+  s.outputs[3].pin = 17;  // left over from an earlier set-up; strip 4 is not used
+  s.outputs[3].relay = 13;
+  sanitize(s);
+  TEST_ASSERT_EQUAL(17, s.outputs[0].relay);
+  TEST_ASSERT_EQUAL(NO_RELAY, s.outputs[3].relay);
+}
+
+static void test_a_relay_is_checked_before_it_is_saved() {
+  char why[96];
+  OutputCfg shared[] = {{16, 10, "GRB", 12}, {17, 10, "GRB", 12}};
+  TEST_ASSERT_FALSE(outputsProblem(shared, 2, why, sizeof(why)));
+  OutputCfg onData[] = {{16, 10, "GRB", NO_RELAY}, {17, 10, "GRB", 16}};
+  TEST_ASSERT_TRUE(outputsProblem(onData, 2, why, sizeof(why)));
+  OutputCfg bad[] = {{16, 10, "GRB", 6}};  // a flash pin
+  TEST_ASSERT_TRUE(outputsProblem(bad, 1, why, sizeof(why)));
 }
 
 static void test_pins() {
@@ -234,6 +273,9 @@ int main() {
   RUN_TEST(test_server_addresses_are_read);
   RUN_TEST(test_plain_http_only_to_the_home_network);
   RUN_TEST(test_a_saved_token_stays_only_with_the_same_scheme_host_and_port);
+  RUN_TEST(test_a_relay_may_be_shared_but_not_sit_on_a_strips_data_pin);
+  RUN_TEST(test_a_stale_pin_on_an_unused_strip_does_not_clear_a_relay);
+  RUN_TEST(test_a_relay_is_checked_before_it_is_saved);
   RUN_TEST(test_the_page_answers_only_to_its_own_names);
   RUN_TEST(test_a_post_from_another_page_is_refused);
   RUN_TEST(test_tokens_and_addresses_are_tidied);

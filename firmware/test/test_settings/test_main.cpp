@@ -95,6 +95,44 @@ static void test_outputs_are_checked_before_they_are_saved() {
   TEST_ASSERT_TRUE(outputsProblem(order, 1, why, sizeof(why)));
 }
 
+static void test_a_relay_may_be_shared_but_not_sit_on_a_strips_data_pin() {
+  Settings s;
+  defaultSettings(s);
+  s.outputCount = 2;
+  s.outputs[0] = {16, 10, "GRB", 12};
+  s.outputs[1] = {17, 10, "GRB", 12};  // shares the relay
+  sanitize(s);
+  TEST_ASSERT_EQUAL(12, s.outputs[0].relay);
+  TEST_ASSERT_EQUAL(12, s.outputs[1].relay);
+  s.outputs[1].relay = 16;  // strip 1's data wire
+  sanitize(s);
+  TEST_ASSERT_EQUAL(NO_RELAY, s.outputs[1].relay);
+  s.outputs[0].relay = 7;  // a flash pin
+  sanitize(s);
+  TEST_ASSERT_EQUAL(NO_RELAY, s.outputs[0].relay);
+}
+
+static void test_a_stale_pin_on_an_unused_strip_does_not_clear_a_relay() {
+  Settings s;
+  defaultSettings(s);
+  s.outputs[0] = {16, 10, "GRB", 17};
+  s.outputs[3].pin = 17;  // left over from an earlier set-up; strip 4 is not used
+  s.outputs[3].relay = 13;
+  sanitize(s);
+  TEST_ASSERT_EQUAL(17, s.outputs[0].relay);
+  TEST_ASSERT_EQUAL(NO_RELAY, s.outputs[3].relay);
+}
+
+static void test_a_relay_is_checked_before_it_is_saved() {
+  char why[96];
+  OutputCfg shared[] = {{16, 10, "GRB", 12}, {17, 10, "GRB", 12}};
+  TEST_ASSERT_FALSE(outputsProblem(shared, 2, why, sizeof(why)));
+  OutputCfg onData[] = {{16, 10, "GRB", 0}, {17, 10, "GRB", 16}};
+  TEST_ASSERT_TRUE(outputsProblem(onData, 2, why, sizeof(why)));
+  OutputCfg bad[] = {{16, 10, "GRB", 255}};
+  TEST_ASSERT_TRUE(outputsProblem(bad, 1, why, sizeof(why)));
+}
+
 static void test_pins() {
   TEST_ASSERT_TRUE(pinUsable(16));
   TEST_ASSERT_TRUE(pinUsable(33));
@@ -234,6 +272,9 @@ int main() {
   RUN_TEST(test_server_addresses_are_read);
   RUN_TEST(test_plain_http_only_to_the_home_network);
   RUN_TEST(test_a_saved_token_stays_only_with_the_same_scheme_host_and_port);
+  RUN_TEST(test_a_relay_may_be_shared_but_not_sit_on_a_strips_data_pin);
+  RUN_TEST(test_a_stale_pin_on_an_unused_strip_does_not_clear_a_relay);
+  RUN_TEST(test_a_relay_is_checked_before_it_is_saved);
   RUN_TEST(test_the_page_answers_only_to_its_own_names);
   RUN_TEST(test_a_post_from_another_page_is_refused);
   RUN_TEST(test_tokens_and_addresses_are_tidied);

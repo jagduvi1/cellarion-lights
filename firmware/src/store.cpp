@@ -42,7 +42,10 @@ void load(lc::Settings &s) {
     char order[sizeof(out.order)];
     readText(p, key, order, sizeof(order), out.order);
     memcpy(out.order, order, sizeof(order));
+    outputKey(key, sizeof(key), "relay", o);
+    out.relay = p.getUChar(key, lc::NO_RELAY);
   }
+  s.relayLow = p.getBool("relayLow", false);
   if (p.isKey("power")) {
     s.powerMode = p.getUChar("power", lc::POWER_USB);
     s.supplyMa = p.getUShort("supplyMa", s.supplyMa);
@@ -83,7 +86,10 @@ void saveStrips(const lc::Settings &s) {
     p.putUShort(key, out.leds);
     outputKey(key, sizeof(key), "order", o);
     p.putString(key, out.order);
+    outputKey(key, sizeof(key), "relay", o);
+    p.putUChar(key, out.relay);
   }
+  p.putBool("relayLow", s.relayLow);
   p.end();
 }
 

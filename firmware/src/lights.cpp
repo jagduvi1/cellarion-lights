@@ -9,6 +9,7 @@
 #include "color.h"
 #include "effects.h"
 #include "pacing.h"
+#include "relays.h"
 
 namespace lights {
 
@@ -28,6 +29,8 @@ struct StripCfg {
   uint16_t leds[lc::MAX_OUTPUTS];
   uint16_t type[lc::MAX_OUTPUTS];
   bool rgbw[lc::MAX_OUTPUTS];
+  uint8_t relay[lc::MAX_OUTPUTS];  // lc::NO_RELAY = none
+  bool relayLow;
   uint8_t maxLevel;
 };
 
@@ -207,6 +210,25 @@ static void fillTest(Adafruit_NeoPixel *strip, const TestReq &t) {
   }
 }
 
+static bool frontLit[lc::MAX_OUTPUTS];  // output o has a lit LED in `front`
+
+// `need[o]`: output o must have power now. Waits for a relay that just closed.
+static bool powerStrips(uint32_t now, const StripCfg &want, const bool *need) {
+  const bool closed = relays::update(now, want.relay, want.count, want.relayLow, need);
+  if (closed) vTaskDelay(pdMS_TO_TICKS(relays::SETTLE_MS));
+  return closed;
+}
+
+static void computeLit() {
+  const lc::Scene &s = front->scene;
+  for (uint8_t o = 0; o < lc::MAX_OUTPUTS; o++) {
+    bool lit = false;
+    if (o < s.outputCount)
+      for (uint16_t i = s.offset[o]; i < s.offset[o + 1] && !lit; i++) lit = s.top[i] != 0;
+    frontLit[o] = lit;
+  }
+}
+
 static void endTest() {
   if (testStrip) {
     testStrip->clear();
@@ -218,7 +240,7 @@ static void endTest() {
 }
 
 // Returns true when the strips need building again (a test ended).
-static bool applyTest(uint32_t now, const TestReq &req) {
+static bool applyTest(uint32_t now, const TestReq &req, const StripCfg &want) {
   testDone = req.seq;
   if (req.mode == TEST_OFF) {
     if (!testOn) return false;
@@ -247,6 +269,9 @@ static bool applyTest(uint32_t now, const TestReq &req) {
   }
   testBuilt = req;
   fillTest(testStrip, testBuilt);
+  bool need[lc::MAX_OUTPUTS];
+  for (uint8_t o = 0; o < lc::MAX_OUTPUTS; o++) need[o] = o < want.count && want.pin[o] == req.pin;
+  powerStrips(now, want, need);
   testStrip->show();
   testOn = true;
   testSince = now;
@@ -267,7 +292,16 @@ static void drawRound(uint32_t now, const Round &r) {
     frameOn = false;
     forceNow = true;
   }
-  if (r.test.seq != testDone && applyTest(now, r.test)) needRebuild = true;
+  if (r.test.seq != testDone && applyTest(now, r.test, r.want)) needRebuild = true;
+  const bool looks = lookLit(r.button) || (!frameOn && lookLit(r.signal));
+  {
+    bool need[lc::MAX_OUTPUTS] = {};
+    for (uint8_t o = 0; o < r.want.count; o++) {
+      if (testOn) need[o] = r.want.pin[o] == testBuilt.pin;
+      else need[o] = (frameOn && frontLit[o]) || (o == 0 && looks);
+    }
+    if (powerStrips(now, r.want, need)) forceNow = true;
+  }
   if (testOn) {
     if (now - testSince < TEST_MS) {
       if (now - testShownAt >= REFRESH_MS) {
@@ -284,7 +318,6 @@ static void drawRound(uint32_t now, const Round &r) {
     needRebuild = false;
     forceNow = true;
   }
-  const bool looks = lookLit(r.button) || (!frameOn && lookLit(r.signal));
   bool colours = false;
   for (uint8_t o = 0; o < built.count; o++) {
     const bool moving = (frameOn && front->animated[o]) || (o == 0 && looks);
@@ -305,7 +338,9 @@ static void renderTask(void *) {
     esp_task_wdt_reset();
     Round r;
     xSemaphoreTake(lock, portMAX_DELAY);
+    bool swapped = false;
     if (fresh) {
+      swapped = true;
       Shown *was = front;
       front = ready;
       ready = was;
@@ -323,6 +358,7 @@ static void renderTask(void *) {
     rebuild = false;
     force = false;
     xSemaphoreGive(lock);
+    if (swapped) computeLit();
 
     drawRound(started, r);
 
@@ -344,8 +380,10 @@ static void readConfig(const lc::Settings &s, StripCfg &w) {
     w.leds[o] = used ? s.outputs[o].leds : 0;
     w.type[o] = lc::neoTypeForOrder(s.outputs[o].order);
     w.rgbw[o] = lc::isRgbwOrder(s.outputs[o].order);
+    w.relay[o] = used ? s.outputs[o].relay : lc::NO_RELAY;
     specs[o] = {w.leds[o], w.rgbw[o]};
   }
+  w.relayLow = s.relayLow;
   w.maxLevel = s.maxLevel;
   power = {lc::budgetMa(s), s.idleUa, s.channelMa, s.maxLevel};
 }

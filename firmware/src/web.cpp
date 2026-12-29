@@ -282,6 +282,10 @@ static void onStrips() {
     const long leds = server.hasArg(name) ? server.arg(name).toInt() : 0;
     snprintf(name, sizeof(name), "pin%u", o);
     outs[o].pin = (uint8_t)server.arg(name).toInt();
+    snprintf(name, sizeof(name), "relay%u", o);
+    // Empty = none; a number outside a byte is kept as 255, which the check below refuses.
+    const long relay = server.arg(name).toInt();
+    outs[o].relay = (uint8_t)(relay < 0 || relay > 255 ? 255 : relay);
     snprintf(name, sizeof(name), "order%u", o);
     snprintf(outs[o].order, sizeof(outs[o].order), "%s", server.arg(name).c_str());
     for (char *c = outs[o].order; *c; c++) *c = (char)toupper((unsigned char)*c);
@@ -302,6 +306,7 @@ static void onStrips() {
   lc::Settings next = app::settings;
   next.outputCount = count;
   for (uint8_t o = 0; o < count; o++) next.outputs[o] = outs[o];
+  next.relayLow = server.arg("relayLow") == "1";
   lc::sanitize(next);
   app::settings = next;
   store::saveStrips(next);
@@ -386,6 +391,16 @@ static void onScan() {
   }
   WiFi.scanDelete();
   sendJson(200, doc);
+}
+
+static void onLog() {
+  if (!guard()) return;
+  if (!session()) {
+    jsonMessage(401, "error", "Sign in first.");
+    return;
+  }
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "text/plain; charset=utf-8", logbuf::text());
 }
 
 static void onTest() {
@@ -555,6 +570,7 @@ void begin() {
   server.on("/wifi", HTTP_POST, onWifi);
   server.on("/joinstate", HTTP_GET, onJoinState);
   server.on("/scan", HTTP_GET, onScan);
+  server.on("/log", HTTP_GET, onLog);
   server.on("/test", HTTP_POST, onTest);
   server.on("/restart", HTTP_POST, onRestart);
   server.on("/erase", HTTP_POST, onErase);
